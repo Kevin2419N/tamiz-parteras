@@ -96,7 +96,15 @@ export const TabCapturaGuthrie: React.FC<TabCapturaGuthrieProps> = ({
             setCargandoClues(true);
             try {
                 const response = await http.get('/clues');
-                setCatalogCLUES(response.data || []);
+                const rawList = Array.isArray(response.data) ? response.data : (response.data?.data || []);
+                const normalizadas: UnidadCLUES[] = rawList.map((item: any) => ({
+                    ...item,
+                    clues: (item.clues || item.clave_clues || item.clues_unidad || '').toString().trim(),
+                    nombre: (item.nombre || item.nombre_unidad || item.unidad || '').toString().trim(),
+                    jurisdiccion: item.jurisdiccion || '02 Istmo',
+                    estado: item.estado || 'Oaxaca'
+                }));
+                setCatalogCLUES(normalizadas);
             } catch (error) {
                 console.error('Error al cargar el catálogo CLUES desde el servidor:', error);
                 setCatalogCLUES([]);
@@ -110,36 +118,73 @@ export const TabCapturaGuthrie: React.FC<TabCapturaGuthrieProps> = ({
 
     useEffect(() => {
         if (initialData) {
-            setFormData(prev => ({
-                ...prev,
-                ...initialData
-            }));
+            setFormData(prev => {
+                const merged = { ...prev, ...initialData };
+                if (catalogCLUES.length > 0 && (initialData.clues || initialData.unidadMedica)) {
+                    const match = catalogCLUES.find(
+                        c => c.clues === initialData.clues ||
+                             `${c.clues} ${c.nombre}`.trim() === initialData.unidadMedica
+                    );
+                    if (match) {
+                        merged.clues = match.clues;
+                        merged.unidadMedica = `${match.clues} ${match.nombre}`.trim();
+                        merged.jurisdiccion = match.jurisdiccion || merged.jurisdiccion;
+                        merged.estado = match.estado || merged.estado;
+                    }
+                }
+                return merged;
+            });
         }
-    }, [initialData]);
+    }, [initialData, catalogCLUES]);
 
     const handleCluesChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
         const selectedVal = e.target.value;
-        const found = catalogCLUES.find(c => `${c.clues} ${c.nombre}` === selectedVal || c.clues === selectedVal);
+        if (!selectedVal) {
+            setFormData(prev => ({
+                ...prev,
+                unidadMedica: '',
+                clues: ''
+            }));
+            return;
+        }
+
+        const found = catalogCLUES.find(
+            c => `${c.clues} ${c.nombre}`.trim() === selectedVal || c.clues === selectedVal
+        );
+
         if (found) {
             setFormData(prev => ({
                 ...prev,
-                unidadMedica: `${found.clues} ${found.nombre}`,
+                unidadMedica: `${found.clues} ${found.nombre}`.trim(),
                 clues: found.clues,
                 jurisdiccion: found.jurisdiccion || '02 Istmo',
                 estado: found.estado || 'Oaxaca'
+            }));
+        } else {
+            const possibleClues = selectedVal.split(' ')[0]?.trim() || '';
+            setFormData(prev => ({
+                ...prev,
+                unidadMedica: selectedVal,
+                clues: possibleClues
             }));
         }
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+
+        if (!formData.clues) {
+            alert('Por favor seleccione una Unidad Médica (CLUES) válida antes de guardar.');
+            return;
+        }
+
         setIsSubmitting(true);
 
         try {
             const payload = {
-                folio_tarjeta: formData.folio,
-                clues_unidad: formData.clues,
-                unidad_medica_nombre: formData.unidadMedica,
+                folio_tarjeta: formData.folio.trim(),
+                clues_unidad: formData.clues.trim(),
+                unidad_medica_nombre: formData.unidadMedica.trim(),
                 jurisdiccion: formData.jurisdiccion,
                 estado: formData.estado,
                 responsable_toma_nombre: `${formData.nombreResponsableToma} ${formData.apellidoPaternoResponsableToma} ${formData.apellidoMaternoResponsableToma}`.trim(),
@@ -188,7 +233,12 @@ export const TabCapturaGuthrie: React.FC<TabCapturaGuthrieProps> = ({
             setTimeout(() => setSavedNotification(false), 6000);
         } catch (error: any) {
             console.error('Error al guardar la tarjeta Guthrie en el servidor:', error);
-            alert('Error al sincronizar el registro con el servidor PostgreSQL.');
+            const msgServidor =
+                error?.response?.data?.error ||
+                error?.response?.data?.message ||
+                error?.response?.data?.detalleTecnico ||
+                'Error al sincronizar el registro con el servidor PostgreSQL.';
+            alert(msgServidor);
         } finally {
             setIsSubmitting(false);
         }
@@ -346,11 +396,15 @@ export const TabCapturaGuthrie: React.FC<TabCapturaGuthrieProps> = ({
                                         className={selectGlassStyle}
                                     >
                                         <option value="" className="bg-slate-900 text-white">Seleccione una unidad médica institucional...</option>
-                                        {catalogCLUES.map((u) => (
-                                            <option key={u.clues} value={`${u.clues} ${u.nombre}`} className="bg-slate-900 text-white">
-                                                {u.clues} - {u.nombre}
-                                            </option>
-                                        ))}
+                                        {catalogCLUES.map((u, idx) => {
+                                            const optionVal = `${u.clues} ${u.nombre}`.trim();
+                                            const optionLabel = [u.clues, u.nombre].filter(Boolean).join(' - ') || 'Unidad sin nombre';
+                                            return (
+                                                <option key={u.clues || idx} value={optionVal} className="bg-slate-900 text-white">
+                                                    {optionLabel}
+                                                </option>
+                                            );
+                                        })}
                                     </select>
                                 </div>
 
