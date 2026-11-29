@@ -12,11 +12,20 @@ interface ModalEscaneoIAProps {
 }
 
 const limpiarTextoOCR = (raw: string): string =>
-    raw
+    (raw || '')
         .replace(/\r/g, '\n')
         .replace(/[|_—=~•]/g, ' ')
         .replace(/[^\S\n]+/g, ' ')
         .trim();
+
+const normalizarUnidadesClues = (rawList: any[]): UnidadCLUES[] =>
+    (Array.isArray(rawList) ? rawList : []).map((item: any) => ({
+        ...item,
+        clues: String(item?.clues ?? item?.clave_clues ?? item?.clues_unidad ?? '').trim(),
+        nombre: String(item?.nombre ?? item?.nombre_unidad ?? item?.unidad ?? '').trim(),
+        jurisdiccion: String(item?.jurisdiccion ?? '02 Istmo').trim() || '02 Istmo',
+        estado: String(item?.estado ?? 'Oaxaca').trim() || 'Oaxaca'
+    }));
 
 const extraerDatosTarjetaGuthrie = (
     textoCrudo: string,
@@ -45,7 +54,7 @@ const extraerDatosTarjetaGuthrie = (
     if (cluesExacta) {
         resultado.clues = cluesExacta[0];
         const matchUnidad = unidades.find(
-            u => u.clues.toUpperCase() === cluesExacta[0]
+            u => (u.clues || '').toUpperCase() === cluesExacta[0]
         );
         if (matchUnidad) {
             resultado.unidadMedica = `${matchUnidad.clues} ${matchUnidad.nombre}`.trim();
@@ -54,7 +63,7 @@ const extraerDatosTarjetaGuthrie = (
 
     if (!resultado.unidadMedica && (mayus.includes('SALINAS') || mayus.includes('MARQUES') || mayus.includes('MARQUÉS'))) {
         const porSalinas = unidades.find(u =>
-            u.nombre.toUpperCase().includes('SALINAS')
+            (u.nombre || '').toUpperCase().includes('SALINAS')
         );
         if (porSalinas) {
             resultado.clues = porSalinas.clues;
@@ -134,9 +143,10 @@ export const ModalEscaneoIA: React.FC<ModalEscaneoIAProps> = ({ isOpen, onClose,
                 let unidades: UnidadCLUES[] = [];
                 try {
                     const cluesRes = await http.get('/clues');
-                    unidades = Array.isArray(cluesRes.data)
+                    const rawList = Array.isArray(cluesRes.data)
                         ? cluesRes.data
                         : (cluesRes.data?.data || []);
+                    unidades = normalizarUnidadesClues(rawList);
                 } catch {
                     unidades = [];
                 }
@@ -150,7 +160,7 @@ export const ModalEscaneoIA: React.FC<ModalEscaneoIAProps> = ({ isOpen, onClose,
                 setCurrentStep('Extrayendo datos visibles de la tarjeta...');
 
                 const ret = await worker.recognize(file);
-                const textoDetectado = ret.data.text || '';
+                const textoDetectado = ret.data?.text || '';
 
                 console.log('=== TEXTO CRUDO DETECTADO POR OCR ===');
                 console.log(textoDetectado);
