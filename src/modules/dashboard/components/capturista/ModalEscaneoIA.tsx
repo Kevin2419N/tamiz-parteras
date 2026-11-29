@@ -27,6 +27,51 @@ const normalizarUnidadesClues = (rawList: any[]): UnidadCLUES[] =>
         estado: String(item?.estado ?? 'Oaxaca').trim() || 'Oaxaca'
     }));
 
+const mesTextoANumero = (mesRaw: string): string | null => {
+    const m = mesRaw.toLowerCase().slice(0, 3);
+    const mapa: Record<string, string> = {
+        ene: '01', jan: '01',
+        feb: '02',
+        mar: '03',
+        abr: '04', apr: '04',
+        may: '05',
+        jun: '06',
+        jul: '07',
+        ago: '08', aug: '08',
+        sep: '09', set: '09',
+        oct: '10',
+        nov: '11',
+        dic: '12', dec: '12'
+    };
+    return mapa[m] || null;
+};
+
+const parsearFechaFlexible = (texto: string): string | undefined => {
+    // 1. DD/MM/YYYY o DD-MM-YYYY
+    const numMatch = texto.match(/\b([0-2]?\d|3[01])[/-](0?\d|1[0-2])[/-](20\d{2}|\d{2})\b/);
+    if (numMatch) {
+        const dia = numMatch[1].padStart(2, '0');
+        const mes = numMatch[2].padStart(2, '0');
+        const anio = numMatch[3].length === 2 ? `20${numMatch[3]}` : numMatch[3];
+        return `${anio}-${mes}-${dia}`;
+    }
+
+    // 2. DD/mes/YYYY o DD/mes/Y (ej. 24/sep/2 o 24/sep/2026)
+    const textoMesMatch = texto.match(/\b([0-2]?\d|3[01])[/-]([A-Za-z]{3,9})[/-](20\d{2}|\d{1,2})\b/);
+    if (textoMesMatch) {
+        const dia = textoMesMatch[1].padStart(2, '0');
+        const mes = mesTextoANumero(textoMesMatch[2]);
+        if (mes) {
+            let anio = textoMesMatch[3];
+            if (anio.length === 1) anio = `202${anio}`;
+            else if (anio.length === 2) anio = `20${anio}`;
+            return `${anio}-${mes}-${dia}`;
+        }
+    }
+
+    return undefined;
+};
+
 const extraerDatosTarjetaGuthrie = (
     textoCrudo: string,
     unidades: UnidadCLUES[]
@@ -40,39 +85,79 @@ const extraerDatosTarjetaGuthrie = (
 
     const resultado: Partial<GuthrieFormData> = {};
 
-    // 1. Jurisdicción y Estado si aparecen
-    if (mayus.includes('02 ISTMO') || mayus.includes('ISTMO')) {
+    // 1. Jurisdicción y Estado
+    if (mayus.includes('02 ISTMO') || mayus.includes('N.02 ISTMO') || mayus.includes('ISTMO')) {
         resultado.jurisdiccion = '02 Istmo';
     }
-    if (mayus.includes('OAXACA')) {
+    if (mayus.includes('OAXACA') || mayus.includes('OAH')) {
         resultado.estado = 'Oaxaca';
         resultado.estadoMadre = 'Oaxaca';
     }
 
-    // 2. Buscar coincidencia con catálogo CLUES (por clave o por nombre/localidad)
+    // 2. Unidad Médica y CLUES
     const cluesExacta = mayus.replace(/\s+/g, '').match(/[A-Z]{2,6}[0-9]{5,7}/);
     if (cluesExacta) {
         resultado.clues = cluesExacta[0];
-        const matchUnidad = unidades.find(
-            u => (u.clues || '').toUpperCase() === cluesExacta[0]
-        );
+        const matchUnidad = unidades.find(u => (u.clues || '').toUpperCase() === cluesExacta[0]);
         if (matchUnidad) {
             resultado.unidadMedica = `${matchUnidad.clues} ${matchUnidad.nombre}`.trim();
         }
     }
 
-    if (!resultado.unidadMedica && (mayus.includes('SALINAS') || mayus.includes('MARQUES') || mayus.includes('MARQUÉS'))) {
-        const porSalinas = unidades.find(u =>
-            (u.nombre || '').toUpperCase().includes('SALINAS')
-        );
+    if (
+        !resultado.unidadMedica &&
+        (mayus.includes('SALINAS') || mayus.includes('SATIMAS') || mayus.includes('MARQUES') || mayus.includes('MANMES'))
+    ) {
+        const porSalinas = unidades.find(u => (u.nombre || '').toUpperCase().includes('SALINAS'));
         if (porSalinas) {
             resultado.clues = porSalinas.clues;
             resultado.unidadMedica = `${porSalinas.clues} ${porSalinas.nombre}`.trim();
+        } else {
+            resultado.unidadMedica = 'CS Salinas del Marqués';
         }
     }
 
-    // 3. Localidad / Municipio frecuentes en la cédula
-    if (mayus.includes('SALINAS') && (mayus.includes('MARQUES') || mayus.includes('MARQUÉS') || mayus.includes('MAYUS'))) {
+    // 3. Responsable de la toma (busca línea posterior a "responsable de la toma")
+    const idxResp = lineas.findIndex(l => l.toLowerCase().includes('responsable de la toma'));
+    if (idxResp >= 0 && lineas[idxResp + 1]) {
+        const candidata = lineas[idxResp + 1]
+            .replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ\s]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        const partes = candidata.split(' ').filter(p => p.length > 1);
+        if (partes.length >= 2) {
+            resultado.nombreResponsableToma = partes[partes.length - 1].toUpperCase();
+            resultado.apellidoPaternoResponsableToma = partes[0].toUpperCase();
+            if (partes.length >= 3) {
+                resultado.apellidoMaternoResponsableToma = partes.slice(1, -1).join(' ').toUpperCase();
+            }
+        }
+    }
+
+    // 4. Fecha y hora de nacimiento
+    const fechaNac = parsearFechaFlexible(texto);
+    if (fechaNac) {
+        resultado.fechaNacimiento = fechaNac;
+    }
+
+    const horaMatch = texto.match(/\b([01]?\d|2[0-3])\s*:\s*([0-5]\d)\b/);
+    if (horaMatch) {
+        resultado.horaNacimiento = `${horaMatch[1].padStart(2, '0')}:${horaMatch[2]}`;
+    }
+
+    // 5. Peso al nacer (ej. E1.255e -> 1255)
+    const pesoMilesMatch = mayus.match(/\b[A-Z]?([1-5])[.,](\d{3})[A-Z]?\b/);
+    if (pesoMilesMatch) {
+        resultado.pesoGramos = `${pesoMilesMatch[1]}${pesoMilesMatch[2]}`;
+    } else {
+        const pesoEtiqueta = mayus.match(/PESO[^0-9]{0,12}(\d{3,4})/);
+        if (pesoEtiqueta?.[1]) {
+            resultado.pesoGramos = pesoEtiqueta[1];
+        }
+    }
+
+    // 6. Localidad, Municipio y CURP de la madre
+    if (mayus.includes('SALINAS') || mayus.includes('SATIMAS') || mayus.includes('MARQUES') || mayus.includes('MANMES')) {
         resultado.coloniaLocalidad = 'SALINAS DEL MARQUÉS';
     }
     if (mayus.includes('SALINA CRUZ')) {
@@ -81,44 +166,33 @@ const extraerDatosTarjetaGuthrie = (
         resultado.municipioMadre = 'Juchitán de Zaragoza';
     }
 
-    // 4. CURP (completa o fragmento con fecha + sexo + entidad)
     const curpCompleta = mayus.replace(/\s+/g, '').match(/[A-Z]{4}[0-9]{6}[HM][A-Z]{5}[A-Z0-9][0-9]/);
-    const curpParcial = mayus.replace(/\s+/g, '').match(/[0-9]{6}[HM][A-Z]{3,6}[0-9]{0,2}/);
+    const curpFragmento = mayus.replace(/\s+/g, '').match(/[0-9]{4}[A-Z]{4,8}[0-9]{0,2}/);
     if (curpCompleta) {
         resultado.curpMadre = curpCompleta[0];
-    } else if (curpParcial) {
-        resultado.curpMadre = curpParcial[0];
+    } else if (curpFragmento) {
+        resultado.curpMadre = curpFragmento[0];
     }
 
-    // 5. Folio (números de 6 a 9 dígitos)
+    // 7. Folio y teléfono si aparecen claros
     const folios = [...mayus.matchAll(/\b\d{6,9}\b/g)].map(m => m[0]);
     if (folios[0]) {
         resultado.folio = folios[0];
     }
 
-    // 6. Teléfono (10 dígitos) y CP (5 dígitos)
     const compactaNums = mayus.replace(/[^0-9]/g, ' ');
     const tel10 = compactaNums.match(/\b\d{10}\b/);
     if (tel10) {
         resultado.telefonoCelular = tel10[0];
     }
-    const cp5 = [...mayus.matchAll(/\b(70\d{3}|68\d{3}|\d{5})\b/g)]
-        .map(m => m[0])
-        .find(n => n !== tel10?.[0]);
-    if (cp5) {
-        resultado.codigoPostalMadre = cp5;
-    }
 
-    // 7. Hora (HH:MM) si aparece
-    const horaMatch = texto.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
-    if (horaMatch) {
-        resultado.horaNacimiento = `${horaMatch[1].padStart(2, '0')}:${horaMatch[2]}`;
-    }
-
-    // 8. Resumen legible en Observaciones para confirmar que el OCR sí leyó la imagen
-    const lineasLimpias = lineas.filter(l => /[A-Za-z0-9]{3,}/.test(l)).slice(0, 8);
-    if (lineasLimpias.length > 0) {
-        resultado.observacionesMuestra = `OCR: ${lineasLimpias.join(' / ')}`;
+    // 8. Observación breve solo de referencia OCR (no volcar toda la cédula)
+    const notasBreves = lineas
+        .filter(l => !/secretaria|salud|unidad|jurisdiccion|estado|muestra|laboratorio|recien nacido|madre/i.test(l))
+        .slice(0, 3)
+        .join(' | ');
+    if (notasBreves) {
+        resultado.observacionesMuestra = `OCR parcial (revisar campos): ${notasBreves}`;
     }
 
     return resultado;
@@ -157,7 +231,7 @@ export const ModalEscaneoIA: React.FC<ModalEscaneoIAProps> = ({ isOpen, onClose,
                 const worker = await createWorker('spa');
 
                 setScanProgress(70);
-                setCurrentStep('Extrayendo datos visibles de la tarjeta...');
+                setCurrentStep('Extrayendo campos de unidad, RN y madre...');
 
                 const ret = await worker.recognize(file);
                 const textoDetectado = ret.data?.text || '';
@@ -169,7 +243,7 @@ export const ModalEscaneoIA: React.FC<ModalEscaneoIAProps> = ({ isOpen, onClose,
                 await worker.terminate();
 
                 setScanProgress(90);
-                setCurrentStep('Interpretando campos detectados...');
+                setCurrentStep('Asignando campos detectados al formulario...');
 
                 const scannedData = extraerDatosTarjetaGuthrie(textoDetectado, unidades);
 
