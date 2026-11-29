@@ -535,7 +535,7 @@ export const TabUsuariosParteras: React.FC = () => {
                         flex-wrap: nowrap !important;
                         justify-content: center !important;
                         align-items: flex-start !important;
-                        gap: 10mm !important;
+                        gap: 0 !important;
                         margin: 8mm auto 0 !important;
                         padding: 0 !important;
                         break-inside: avoid;
@@ -552,6 +552,17 @@ export const TabUsuariosParteras: React.FC = () => {
                         border-radius: 3mm !important;
                         -webkit-font-smoothing: antialiased;
                         text-rendering: geometricPrecision;
+                    }
+                    /* Línea guía de doblez limpia en el centro */
+                    .cred-slot:first-child .cred-card {
+                        border-right: 0.25mm dashed #64748b !important;
+                        border-top-right-radius: 0 !important;
+                        border-bottom-right-radius: 0 !important;
+                    }
+                    .cred-slot:last-child .cred-card {
+                        border-left: none !important;
+                        border-top-left-radius: 0 !important;
+                        border-bottom-left-radius: 0 !important;
                     }
                     .cred-card, .cred-card * {
                         -webkit-print-color-adjust: exact !important;
