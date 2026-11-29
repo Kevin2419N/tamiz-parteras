@@ -251,6 +251,7 @@ export const TabCapturaGuthrie: React.FC<TabCapturaGuthrieProps> = ({
     };
 
     const inputGlassStyle = "w-full px-3.5 py-2.5 bg-white/5 border border-white/30 rounded-xl text-white text-xs font-semibold placeholder:text-white/40 focus:outline-none focus:border-cyan-300 focus:ring-2 focus:ring-cyan-400/30 backdrop-blur-md transition-all shadow-inner";
+    const timeInputGlassStyle = "w-32 sm:w-36 shrink-0 px-3 py-2.5 bg-white/5 border border-white/30 rounded-xl text-white text-xs font-mono font-bold focus:outline-none focus:border-cyan-300 focus:ring-2 focus:ring-cyan-400/30 backdrop-blur-md transition-all shadow-inner";
     const selectGlassStyle = "w-full px-3.5 py-2.5 bg-slate-900/40 border border-white/30 rounded-xl text-white text-xs font-bold focus:outline-none focus:border-cyan-300 focus:ring-2 focus:ring-cyan-400/30 backdrop-blur-md transition-all shadow-inner";
     const cardGlassStyle = "p-4 sm:p-6 bg-white/5 rounded-3xl border border-white/30 backdrop-blur-3xl shadow-[0_20px_40px_-15px_rgba(15,23,42,0.5)] space-y-4";
 
@@ -518,7 +519,7 @@ export const TabCapturaGuthrie: React.FC<TabCapturaGuthrieProps> = ({
                                 <h3 className="text-xs font-black uppercase tracking-wider">SECCIÓN B • Datos del Recién Nacido (RN)</h3>
                             </div>
 
-                            <div className="space-y-3 text-xs font-semibold">
+                            <div className="space-y-3.5 text-xs font-semibold">
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                     <div>
                                         <label className="block text-[11px] font-bold text-cyan-100 mb-1">Nombre(s) RN *</label>
@@ -555,43 +556,43 @@ export const TabCapturaGuthrie: React.FC<TabCapturaGuthrieProps> = ({
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="grid grid-cols-1 gap-3">
                                     <div>
-                                        <label className="block text-[10px] font-bold text-cyan-100 mb-1">Fecha / Hora Nacimiento *</label>
-                                        <div className="flex gap-1.5">
+                                        <label className="block text-[11px] font-bold text-cyan-100 mb-1">Fecha / Hora Nacimiento *</label>
+                                        <div className="flex items-center gap-2.5">
                                             <input
                                                 type="date"
                                                 required
                                                 value={formData.fechaNacimiento}
                                                 onChange={(e) => setFormData({ ...formData, fechaNacimiento: e.target.value })}
-                                                className={inputGlassStyle + " text-[11px]"}
+                                                className={inputGlassStyle + " flex-1 min-w-0 font-mono"}
                                             />
                                             <input
                                                 type="time"
                                                 required
                                                 value={formData.horaNacimiento}
                                                 onChange={(e) => setFormData({ ...formData, horaNacimiento: e.target.value })}
-                                                className={inputGlassStyle + " w-24 sm:w-20 text-[11px]"}
+                                                className={timeInputGlassStyle}
                                             />
                                         </div>
                                     </div>
 
                                     <div>
-                                        <label className="block text-[10px] font-bold text-cyan-100 mb-1">Fecha / Hora Toma Muestra *</label>
-                                        <div className="flex gap-1.5">
+                                        <label className="block text-[11px] font-bold text-cyan-100 mb-1">Fecha / Hora Toma Muestra *</label>
+                                        <div className="flex items-center gap-2.5">
                                             <input
                                                 type="date"
                                                 required
                                                 value={formData.fechaToma}
                                                 onChange={(e) => setFormData({ ...formData, fechaToma: e.target.value })}
-                                                className={inputGlassStyle + " text-[11px]"}
+                                                className={inputGlassStyle + " flex-1 min-w-0 font-mono"}
                                             />
                                             <input
                                                 type="time"
                                                 required
                                                 value={formData.horaToma}
                                                 onChange={(e) => setFormData({ ...formData, horaToma: e.target.value })}
-                                                className={inputGlassStyle + " w-24 sm:w-20 text-[11px]"}
+                                                className={timeInputGlassStyle}
                                             />
                                         </div>
                                     </div>
