@@ -11,106 +11,105 @@ interface ModalEscaneoIAProps {
     onScanComplete: (scannedData: Partial<GuthrieFormData>) => void;
 }
 
-const normalizarTextoOCR = (raw: string): string =>
+const limpiarTextoOCR = (raw: string): string =>
     raw
         .replace(/\r/g, '\n')
-        .replace(/[|]/g, 'I')
-        .replace(/[ \t]+/g, ' ')
+        .replace(/[|_—=~•]/g, ' ')
+        .replace(/[^\S\n]+/g, ' ')
         .trim();
 
 const extraerDatosTarjetaGuthrie = (
     textoCrudo: string,
     unidades: UnidadCLUES[]
 ): Partial<GuthrieFormData> => {
-    const texto = normalizarTextoOCR(textoCrudo);
-    const textoMayus = texto.toUpperCase();
+    const texto = limpiarTextoOCR(textoCrudo);
+    const mayus = texto.toUpperCase();
     const lineas = texto
         .split('\n')
         .map(l => l.trim())
-        .filter(Boolean);
-
-    // 1. CURP (18 caracteres)
-    const curpMatch = textoMayus.match(/\b[A-Z]{4}[0-9]{6}[HM][A-Z]{5}[A-Z0-9][0-9]\b/);
-    const curpMadre = curpMatch ? curpMatch[0] : '';
-
-    // 2. Clave CLUES (ej. OCIMB007222 o 10-12 caracteres alfanuméricos con letras y números)
-    const cluesMatch = textoMayus.match(/\b[A-Z]{2,6}[0-9]{5,7}\b/);
-    const cluesDetectada = cluesMatch ? cluesMatch[0] : '';
-
-    const unidadEnCatalogo = cluesDetectada
-        ? unidades.find(u => u.clues.toUpperCase() === cluesDetectada)
-        : undefined;
-
-    // 3. Folio (evitar confundir con CP, teléfono o año; busca 6 a 9 dígitos)
-    const candidatosFolio = [...textoMayus.matchAll(/\b\d{6,9}\b/g)]
-        .map(m => m[0])
-        .filter(num => num !== curpMadre);
-    const folio = candidatosFolio[0] || '';
-
-    // 4. Teléfono (10 dígitos, priorizando lada regional 971 o cualquier 10 dígitos no igual al folio)
-    const telefonos = [...textoMayus.matchAll(/\b\d{10}\b/g)]
-        .map(m => m[0])
-        .filter(t => t !== folio);
-    const telefonoCelular =
-        telefonos.find(t => t.startsWith('971')) || telefonos[0] || '';
-
-    // 5. Código Postal (5 dígitos que no sean parte de teléfono/folio)
-    const cps = [...textoMayus.matchAll(/\b\d{5}\b/g)]
-        .map(m => m[0])
-        .filter(cp => !folio.includes(cp) && !telefonoCelular.includes(cp));
-    const codigoPostalMadre = cps[0] || '';
-
-    // 6. Peso (g) y Talla (cm) si aparecen etiquetados
-    const pesoMatch = textoMayus.match(/(?:PESO|G|GRS?)[:\s.-]*(\d{3,4})\s*(?:G|GRS?)?\b/);
-    const tallaMatch = textoMayus.match(/(?:TALLA|CM)[:\s.-]*(\d{2}(?:\.\d)?)\s*(?:CM)?\b/);
-
-    // 7. Fechas (DD/MM/YYYY o YYYY-MM-DD) y Horas (HH:MM)
-    const fechasMatch = [...texto.matchAll(/\b(\d{2}[/-]\d{2}[/-]\d{4}|\d{4}-\d{2}-\d{2})\b/g)].map(m => m[1]);
-    const horasMatch = [...texto.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g)].map(m =>
-        `${m[1].padStart(2, '0')}:${m[2]}`
-    );
-
-    const convertirFechaISO = (rawFecha?: string): string | undefined => {
-        if (!rawFecha) return undefined;
-        if (/^\d{4}-\d{2}-\d{2}$/.test(rawFecha)) return rawFecha;
-        const partes = rawFecha.split(/[/-]/);
-        if (partes.length === 3) {
-            const [d, m, y] = partes;
-            return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-        }
-        return undefined;
-    };
-
-    // 8. Observaciones: guardar líneas útiles si no están vacías
-    const observacionesMuestra = lineas.slice(0, 6).join(' | ');
+        .filter(l => l.length > 1);
 
     const resultado: Partial<GuthrieFormData> = {};
 
-    if (folio) resultado.folio = folio;
-    if (cluesDetectada) resultado.clues = cluesDetectada;
-    if (unidadEnCatalogo) {
-        resultado.unidadMedica = `${unidadEnCatalogo.clues} ${unidadEnCatalogo.nombre}`.trim();
-        resultado.jurisdiccion = unidadEnCatalogo.jurisdiccion || '02 Istmo';
-        resultado.estado = unidadEnCatalogo.estado || 'Oaxaca';
-    } else if (cluesDetectada) {
-        resultado.unidadMedica = cluesDetectada;
+    // 1. Jurisdicción y Estado si aparecen
+    if (mayus.includes('02 ISTMO') || mayus.includes('ISTMO')) {
+        resultado.jurisdiccion = '02 Istmo';
+    }
+    if (mayus.includes('OAXACA')) {
+        resultado.estado = 'Oaxaca';
+        resultado.estadoMadre = 'Oaxaca';
     }
 
-    if (curpMadre) resultado.curpMadre = curpMadre;
-    if (telefonoCelular) resultado.telefonoCelular = telefonoCelular;
-    if (codigoPostalMadre) resultado.codigoPostalMadre = codigoPostalMadre;
-    if (pesoMatch?.[1]) resultado.pesoGramos = pesoMatch[1];
-    if (tallaMatch?.[1]) resultado.tallaCm = tallaMatch[1];
+    // 2. Buscar coincidencia con catálogo CLUES (por clave o por nombre/localidad)
+    const cluesExacta = mayus.replace(/\s+/g, '').match(/[A-Z]{2,6}[0-9]{5,7}/);
+    if (cluesExacta) {
+        resultado.clues = cluesExacta[0];
+        const matchUnidad = unidades.find(
+            u => u.clues.toUpperCase() === cluesExacta[0]
+        );
+        if (matchUnidad) {
+            resultado.unidadMedica = `${matchUnidad.clues} ${matchUnidad.nombre}`.trim();
+        }
+    }
 
-    const fechaNacISO = convertirFechaISO(fechasMatch[0]);
-    const fechaTomaISO = convertirFechaISO(fechasMatch[1]);
-    if (fechaNacISO) resultado.fechaNacimiento = fechaNacISO;
-    if (fechaTomaISO) resultado.fechaToma = fechaTomaISO;
-    if (horasMatch[0]) resultado.horaNacimiento = horasMatch[0];
-    if (horasMatch[1]) resultado.horaToma = horasMatch[1];
+    if (!resultado.unidadMedica && (mayus.includes('SALINAS') || mayus.includes('MARQUES') || mayus.includes('MARQUÉS'))) {
+        const porSalinas = unidades.find(u =>
+            u.nombre.toUpperCase().includes('SALINAS')
+        );
+        if (porSalinas) {
+            resultado.clues = porSalinas.clues;
+            resultado.unidadMedica = `${porSalinas.clues} ${porSalinas.nombre}`.trim();
+        }
+    }
 
-    if (observacionesMuestra) {
-        resultado.observacionesMuestra = `OCR detectado: ${observacionesMuestra}`;
+    // 3. Localidad / Municipio frecuentes en la cédula
+    if (mayus.includes('SALINAS') && (mayus.includes('MARQUES') || mayus.includes('MARQUÉS') || mayus.includes('MAYUS'))) {
+        resultado.coloniaLocalidad = 'SALINAS DEL MARQUÉS';
+    }
+    if (mayus.includes('SALINA CRUZ')) {
+        resultado.municipioMadre = 'SALINA CRUZ';
+    } else if (mayus.includes('JUCHITAN') || mayus.includes('JUCHITÁN')) {
+        resultado.municipioMadre = 'Juchitán de Zaragoza';
+    }
+
+    // 4. CURP (completa o fragmento con fecha + sexo + entidad)
+    const curpCompleta = mayus.replace(/\s+/g, '').match(/[A-Z]{4}[0-9]{6}[HM][A-Z]{5}[A-Z0-9][0-9]/);
+    const curpParcial = mayus.replace(/\s+/g, '').match(/[0-9]{6}[HM][A-Z]{3,6}[0-9]{0,2}/);
+    if (curpCompleta) {
+        resultado.curpMadre = curpCompleta[0];
+    } else if (curpParcial) {
+        resultado.curpMadre = curpParcial[0];
+    }
+
+    // 5. Folio (números de 6 a 9 dígitos)
+    const folios = [...mayus.matchAll(/\b\d{6,9}\b/g)].map(m => m[0]);
+    if (folios[0]) {
+        resultado.folio = folios[0];
+    }
+
+    // 6. Teléfono (10 dígitos) y CP (5 dígitos)
+    const compactaNums = mayus.replace(/[^0-9]/g, ' ');
+    const tel10 = compactaNums.match(/\b\d{10}\b/);
+    if (tel10) {
+        resultado.telefonoCelular = tel10[0];
+    }
+    const cp5 = [...mayus.matchAll(/\b(70\d{3}|68\d{3}|\d{5})\b/g)]
+        .map(m => m[0])
+        .find(n => n !== tel10?.[0]);
+    if (cp5) {
+        resultado.codigoPostalMadre = cp5;
+    }
+
+    // 7. Hora (HH:MM) si aparece
+    const horaMatch = texto.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+    if (horaMatch) {
+        resultado.horaNacimiento = `${horaMatch[1].padStart(2, '0')}:${horaMatch[2]}`;
+    }
+
+    // 8. Resumen legible en Observaciones para confirmar que el OCR sí leyó la imagen
+    const lineasLimpias = lineas.filter(l => /[A-Za-z0-9]{3,}/.test(l)).slice(0, 8);
+    if (lineasLimpias.length > 0) {
+        resultado.observacionesMuestra = `OCR: ${lineasLimpias.join(' / ')}`;
     }
 
     return resultado;
@@ -148,7 +147,7 @@ export const ModalEscaneoIA: React.FC<ModalEscaneoIAProps> = ({ isOpen, onClose,
                 const worker = await createWorker('spa');
 
                 setScanProgress(70);
-                setCurrentStep('Extrayendo folio, CURP, CLUES y datos visibles...');
+                setCurrentStep('Extrayendo datos visibles de la tarjeta...');
 
                 const ret = await worker.recognize(file);
                 const textoDetectado = ret.data.text || '';
