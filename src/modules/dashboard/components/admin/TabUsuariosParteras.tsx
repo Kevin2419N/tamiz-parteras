@@ -468,7 +468,7 @@ export const TabUsuariosParteras: React.FC = () => {
                 .lg-quiet{scrollbar-width:none}
                 .lg-quiet::-webkit-scrollbar{display:none}
 
-                :root { --cred-w: 324px; --cred-h: 514px; --cred-print-scale: 0.6296; }
+                :root { --cred-w: 324px; --cred-h: 514px; --cred-print-scale: 0.6307; }
                 #printable-credentials { --cred-scale: 1; }
                 @media (max-width: 420px) {
                     #printable-credentials { --cred-scale: 0.82; }
@@ -492,7 +492,7 @@ export const TabUsuariosParteras: React.FC = () => {
                     forced-color-adjust: none;
                 }
 
-                @page credenciales { size: A4 portrait; margin: 10mm; }
+                @page credenciales { size: letter portrait; margin: 12mm; }
 
                 @media print {
                     body > *:not(.cred-portal) { display: none !important; }
@@ -522,7 +522,7 @@ export const TabUsuariosParteras: React.FC = () => {
                         border-radius: 0 !important;
                         padding: 0 !important;
                         max-width: none !important;
-                        width: auto !important;
+                        width: 100% !important;
                         animation: none !important;
                         transform: none !important;
                     }
@@ -533,18 +533,22 @@ export const TabUsuariosParteras: React.FC = () => {
                         display: flex !important;
                         flex-direction: row !important;
                         flex-wrap: nowrap !important;
-                        justify-content: flex-start !important;
+                        justify-content: center !important;
                         align-items: flex-start !important;
-                        gap: 8mm !important;
-                        margin: 0 !important;
+                        gap: 10mm !important;
+                        margin: 8mm auto 0 !important;
                         padding: 0 !important;
                         break-inside: avoid;
                         page-break-inside: avoid;
                     }
-                    .cred-slot { width: 54mm !important; height: 85.6mm !important; overflow: hidden; }
+                    .cred-slot {
+                        width: 54mm !important;
+                        height: 85.6mm !important;
+                        overflow: hidden;
+                    }
                     .cred-card {
                         box-shadow: none !important;
-                        border: 0.1mm solid #cbd5e1 !important;
+                        border: 0.25mm dashed #94a3b8 !important;
                         border-radius: 3mm !important;
                         -webkit-font-smoothing: antialiased;
                         text-rendering: geometricPrecision;
@@ -999,14 +1003,19 @@ export const TabUsuariosParteras: React.FC = () => {
                                 <CredencialReverso partera={selectedParteraQR} />
                             </div>
 
-                            <button
-                                type="button"
-                                onClick={() => window.print()}
-                                className="cred-noprint w-full max-w-sm mx-auto py-3.5 bg-gradient-to-r from-cyan-400 to-blue-600 hover:brightness-110 text-white font-extrabold text-xs rounded-2xl shadow-lg shadow-cyan-950/40 flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all border border-white/40"
-                            >
-                                <Printer className="w-4 h-4" />
-                                <span>Imprimir / Descargar Credenciales Oficiales (Doble Cara)</span>
-                            </button>
+                            <div className="cred-noprint space-y-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => window.print()}
+                                    className="w-full max-w-sm mx-auto py-3.5 bg-gradient-to-r from-cyan-400 to-blue-600 hover:brightness-110 text-white font-extrabold text-xs rounded-2xl shadow-lg shadow-cyan-950/40 flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all border border-white/40"
+                                >
+                                    <Printer className="w-4 h-4" />
+                                    <span>Imprimir / Descargar Credenciales Oficiales (Doble Cara)</span>
+                                </button>
+                                <p className="text-[11px] text-cyan-100/75 max-w-md mx-auto leading-relaxed">
+                                    Tip para PDF/impresión: activa <strong className="text-cyan-200">Gráficos en segundo plano</strong> y desmarca <strong className="text-cyan-200">Encabezados y pies de página</strong> para un acabado limpio en medida estándar (54 × 85.6 mm).
+                                </p>
+                            </div>
                         </div>
                     </div>,
                     document.body
@@ -1014,6 +1023,5 @@ export const TabUsuariosParteras: React.FC = () => {
         </div>
     );
 };
-
 
 export default TabUsuariosParteras;
